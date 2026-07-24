@@ -1,0 +1,103 @@
+﻿apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: training-webhook
+  namespace: flow-c
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: training-webhook
+  template:
+    metadata:
+      labels:
+        app: training-webhook
+    spec:
+      containers:
+      - name: webhook
+        image: python:3.9-slim
+        command: ["python", "-c"]
+        args:
+          - |
+            import http.server
+            import socketserver
+            import subprocess
+            import json
+            
+            class WebhookHandler(http.server.BaseHTTPRequestHandler):
+                def do_POST(self):
+                    content_length = int(self.headers['Content-Length'])
+                    post_data = self.rfile.read(content_length)
+                    data = json.loads(post_data.decode('utf-8'))
+                    
+                    model_name = data.get('modelName', 'default-model')
+                    data_path = data.get('dataPath', '/data')
+                    
+                    workflow = f'''
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: training-workflow-
+spec:
+  entrypoint: main
+  arguments:
+    parameters:
+      - name: modelName
+        value: "{model_name}"
+      - name: dataPath
+        value: "{data_path}"
+  templates:
+    - name: main
+      steps:
+        - - name: train
+            template: training
+    - name: training
+      container:
+        image: python:3.9
+        command: [python, -c]
+        args:
+          - "print(\\"Training model: {model_name}\\\"); print(\\"Data path: {data_path}\\")"
+'''
+                    try:
+                        result = subprocess.run(
+                            ['kubectl', 'apply', '-f', '-'],
+                            input=workflow,
+                            capture_output=True,
+                            text=True
+                        )
+                        if result.returncode == 0:
+                            self.send_response(200)
+                            self.send_header('Content-type', 'application/json')
+                            self.end_headers()
+                            self.wfile.write(json.dumps({'status': 'success', 'message': 'Workflow triggered'}).encode())
+                        else:
+                            self.send_response(500)
+                            self.send_header('Content-type', 'application/json')
+                            self.end_headers()
+                            self.wfile.write(json.dumps({'status': 'error', 'message': result.stderr}).encode())
+                    except Exception as e:
+                        self.send_response(500)
+                        self.send_header('Content-type', 'application/json')
+                        self.end_headers()
+                        self.wfile.write(json.dumps({'status': 'error', 'message': str(e)}).encode())
+            
+            PORT = 8080
+            with socketserver.TCPServer(("", PORT), WebhookHandler) as httpd:
+                print(f"Serving at port {PORT}")
+                httpd.serve_forever()
+        ports:
+        - containerPort: 8080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: training-webhook
+  namespace: flow-c
+spec:
+  type: NodePort
+  selector:
+    app: training-webhook
+  ports:
+    - name: http
+      port: 8080
+      nodePort: 30080

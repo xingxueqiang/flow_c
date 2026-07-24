@@ -1,0 +1,9 @@
+eventbus:
+  jetstream:
+    versions:
+      - name: v2
+        image: nats:2.9.11
+  stan:
+    versions:
+      - name: v1
+        image: nats-streaming:0.25.6

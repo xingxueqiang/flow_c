@@ -1,0 +1,115 @@
+﻿{{- if .Values.minio.enabled }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: minio-secret
+  namespace: {{ .Values.global.namespace }}
+type: Opaque
+data:
+  accesskey: {{ .Values.minio.accessKey | b64enc }}
+  secretkey: {{ .Values.minio.secretKey | b64enc }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: minio-pvc
+  namespace: {{ .Values.global.namespace }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: {{ .Values.minio.persistence.size }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: minio
+  namespace: {{ .Values.global.namespace }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: minio
+  template:
+    metadata:
+      labels:
+        app: minio
+    spec:
+      containers:
+      - name: minio
+        image: {{ .Values.minio.image.repository }}:{{ .Values.minio.image.tag }}
+        imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+        args:
+          - server
+          - /data
+          - --console-address
+          - :{{ .Values.minio.service.consolePort }}
+        env:
+          - name: MINIO_ROOT_USER
+            valueFrom:
+              secretKeyRef:
+                name: minio-secret
+                key: accesskey
+          - name: MINIO_ROOT_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: minio-secret
+                key: secretkey
+        ports:
+          - containerPort: {{ .Values.minio.service.port }}
+          - containerPort: {{ .Values.minio.service.consolePort }}
+        volumeMounts:
+          - name: minio-data
+            mountPath: /data
+      volumes:
+        - name: minio-data
+          persistentVolumeClaim:
+            claimName: minio-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: minio
+  namespace: {{ .Values.global.namespace }}
+spec:
+  type: {{ .Values.minio.service.type }}
+  selector:
+    app: minio
+  ports:
+    - name: api
+      port: {{ .Values.minio.service.port }}
+      targetPort: {{ .Values.minio.service.port }}
+    - name: console
+      port: {{ .Values.minio.service.consolePort }}
+      targetPort: {{ .Values.minio.service.consolePort }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: minio-init
+  namespace: {{ .Values.global.namespace }}
+spec:
+  template:
+    spec:
+      containers:
+      - name: mc
+        image: minio/mc:latest
+        command: ["/bin/sh", "-c"]
+        args:
+          - |
+            mc alias set local http://minio.{{ .Values.global.namespace }}.svc.cluster.local:{{ .Values.minio.service.port }} $(cat /secrets/accesskey) $(cat /secrets/secretkey) && \
+            {{- range .Values.minio.buckets }}
+            mc mb local/{{ . }}; \
+            {{- end }}
+            mc ls local/
+        volumeMounts:
+          - name: secrets
+            mountPath: /secrets
+            readOnly: true
+      volumes:
+        - name: secrets
+          secret:
+            secretName: minio-secret
+      restartPolicy: OnFailure
+{{- end }}

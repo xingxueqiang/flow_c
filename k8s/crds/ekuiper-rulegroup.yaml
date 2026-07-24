@@ -1,0 +1,199 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: rulegroups.ekuiper.org
+  labels:
+    app: flow-c
+    component: ekuiper
+spec:
+  group: ekuiper.org
+  names:
+    kind: RuleGroup
+    listKind: RuleGroupList
+    plural: rulegroups
+    singular: rulegroup
+    shortNames:
+      - rg
+      - rulegroup
+  scope: Namespaced
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              properties:
+                selector:
+                  type: object
+                  properties:
+                    matchLabels:
+                      type: object
+                      additionalProperties:
+                        type: string
+                replicas:
+                  type: integer
+                  minimum: 1
+                  default: 1
+                rules:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      name:
+                        type: string
+                      sql:
+                        type: string
+                      actions:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                            type:
+                              type: string
+                            properties:
+                              type: object
+                              additionalProperties: {}
+                      options:
+                        type: object
+                        properties:
+                          isEventTime:
+                            type: boolean
+                          interval:
+                            type: string
+                          parallel:
+                            type: boolean
+                inputs:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      type:
+                        type: string
+                      topic:
+                        type: string
+                      server:
+                        type: string
+                outputs:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      type:
+                        type: string
+                      topic:
+                        type: string
+                      endpoint:
+                        type: string
+                models:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                      version:
+                        type: string
+                      source:
+                        type: string
+                      cachePolicy:
+                        type: string
+                        enum:
+                          - always
+                          - onDemand
+                          - never
+                resources:
+                  type: object
+                  properties:
+                    limits:
+                      type: object
+                      properties:
+                        cpu:
+                          type: string
+                        memory:
+                          type: string
+                    requests:
+                      type: object
+                      properties:
+                        cpu:
+                          type: string
+                        memory:
+                          type: string
+                image:
+                  type: string
+                  default: lfedge/ekuiper:latest
+                imagePullPolicy:
+                  type: string
+                  enum:
+                    - Always
+                    - Never
+                    - IfNotPresent
+                  default: IfNotPresent
+                serviceAccountName:
+                  type: string
+                env:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                      value:
+                        type: string
+                dataVolume:
+                  type: object
+                  properties:
+                    emptyDir:
+                      type: object
+                    persistentVolumeClaim:
+                      type: object
+                      properties:
+                        claimName:
+                          type: string
+            status:
+              type: object
+              properties:
+                phase:
+                  type: string
+                  enum:
+                    - Pending
+                    - Deploying
+                    - Running
+                    - Error
+                    - Deleting
+                readyReplicas:
+                  type: integer
+                currentReplicas:
+                  type: integer
+                lastSyncTime:
+                  type: string
+                  format: date-time
+                errorMessage:
+                  type: string
+                appliedRules:
+                  type: array
+                  items:
+                    type: string
+        subresources:
+          status: {}
+      additionalPrinterColumns:
+        - name: Phase
+          type: string
+          jsonPath: .status.phase
+        - name: Replicas
+          type: integer
+          jsonPath: .status.readyReplicas
+        - name: Age
+          type: date
+          jsonPath: .metadata.creationTimestamp

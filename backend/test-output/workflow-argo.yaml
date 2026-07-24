@@ -1,0 +1,155 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: flow-c-workflow-
+  labels:
+    flow-c/version: 1.0.0
+    flow-c/node-count: '9'
+  annotations:
+    flow-c/generated-at: '2026-06-23T08:46:39.913Z'
+spec:
+  entrypoint: main
+  arguments:
+    parameters: []
+  templates:
+    - name: main
+      steps:
+        - - name: data-prep
+            template: data-prep
+          - name: model-train
+            template: model-train
+          - name: human-approval
+            template: human-approval
+    - name: data-prep
+      container:
+        image: python:3.9
+        command:
+          - python
+          - '-c'
+        args:
+          - >-
+            print('Processing data from: default'); import time; time.sleep(3);
+            print('Data processing completed')
+        resources:
+          limits:
+            cpu: '1'
+            memory: 512Mi
+          requests:
+            cpu: 100m
+            memory: 256Mi
+      inputs:
+        artifacts:
+          - name: input-data
+            path: /tmp/input-data
+            s3:
+              bucket: argo-artifacts
+              key: dataset/train.csv
+              endpoint: minio:9000
+              insecure: true
+    - name: model-train
+      container:
+        image: python:3.9
+        command:
+          - python
+          - '-c'
+        args:
+          - >-
+            print('Training model: 模型训练'); import time; time.sleep(5);
+            print('Training completed')
+        resources:
+          limits:
+            cpu: '1'
+            memory: 512Mi
+            nvidia.com/gpu: '1'
+          requests:
+            cpu: 100m
+            memory: 256Mi
+            nvidia.com/gpu: '1'
+    - name: human-approval
+      container:
+        image: python:3.9
+        command:
+          - python
+          - '-c'
+        args:
+          - 'print(''Executing HumanTask: 人工审批'')'
+        resources:
+          limits:
+            cpu: '1'
+            memory: 512Mi
+          requests:
+            cpu: 100m
+            memory: 256Mi
+    - name: rule-group-1
+      container:
+        image: python:3.9
+        command:
+          - python
+          - '-c'
+        args:
+          - 'print(''Executing RuleGroup: 边缘规则组'')'
+        resources:
+          limits:
+            cpu: '1'
+            memory: 512Mi
+          requests:
+            cpu: 100m
+            memory: 256Mi
+    - name: rtsp-input
+      container:
+        image: python:3.9
+        command:
+          - python
+          - '-c'
+        args:
+          - 'print(''Executing MQTT: RTSP视频源'')'
+        resources:
+          limits:
+            cpu: '1'
+            memory: 512Mi
+          requests:
+            cpu: 100m
+            memory: 256Mi
+    - name: inference
+      container:
+        image: python:3.9
+        command:
+          - python
+          - '-c'
+        args:
+          - >-
+            print('Training model: AI推理'); import time; time.sleep(5);
+            print('Training completed')
+        resources:
+          limits:
+            cpu: '1'
+            memory: 512Mi
+          requests:
+            cpu: 100m
+            memory: 256Mi
+    - name: mqtt-alert
+      container:
+        image: python:3.9
+        command:
+          - python
+          - '-c'
+        args:
+          - 'print(''Executing Alert: MQTT告警'')'
+        resources:
+          limits:
+            cpu: '1'
+            memory: 512Mi
+          requests:
+            cpu: 100m
+            memory: 256Mi
+  artifactRepository:
+    s3:
+      bucket: argo-artifacts
+      endpoint: minio:9000
+      insecure: true
+      accessKeySecret:
+        name: my-minio-secret
+        key: accesskey
+      secretKeySecret:
+        name: my-minio-secret
+        key: secretkey

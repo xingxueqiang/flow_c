@@ -1,0 +1,568 @@
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: yj-warning-analysis-template
+  namespace: argo
+  labels:
+    workflow-type: yj-warning
+    version: v1
+spec:
+  entrypoint: main-workflow
+  parallelism: 10
+  
+  artifactRepositoryRef:
+    configMap: yj-artifact-repositories
+    key: minio
+
+  podGC:
+    strategy: OnWorkflowSuccess
+
+  arguments:
+    parameters:
+      - name: request-data
+        value: ""
+      - name: person-id
+        value: "{{=workflow.parameters.request-data.person_id}}"
+      - name: request-id
+        value: "{{=workflow.parameters.request-data.request_id}}"
+
+  templates:
+    # 主DAG模板
+    - name: main-workflow
+      dag:
+        tasks:
+          # 1. 人脸提取（必须先执行）
+          - name: face-extract
+            template: yj-face-extract-template
+            arguments:
+              parameters:
+                - name: confidence-threshold
+                  value: "0.8"
+                - name: gpu-enabled
+                  value: "false"
+                - name: feature-dim
+                  value: "512"
+              artifacts:
+                - name: big-image
+                  raw:
+                    data: "{{=workflow.parameters.request-data.current_big_image}}"
+
+          # 2. 同行人人脸提取（依赖人脸提取）
+          - name: companion-face-extract
+            template: yj-companion-face-template
+            dependencies: [face-extract]
+            arguments:
+              artifacts:
+                - name: face-result
+                  from: "{{tasks.face-extract.outputs.artifacts.face-result}}"
+
+          # 3. 并行任务：场景分析、OCR分析、小图分析
+          - name: scene-analysis
+            template: yj-scene-analysis-template
+            dependencies: [face-extract]
+            arguments:
+              parameters:
+                - name: llm-endpoint
+                  value: "http://llm-service:8000/v1/chat/completions"
+                - name: model
+                  value: "Qwen/Qwen3-VL-30B-A3B-Instruct"
+                - name: timeout
+                  value: "30"
+              artifacts:
+                - name: big-image
+                  raw:
+                    data: "{{=workflow.parameters.request-data.current_big_image}}"
+
+          - name: ocr-analysis
+            template: yj-ocr-analysis-template
+            dependencies: [face-extract]
+            arguments:
+              parameters:
+                - name: llm-endpoint
+                  value: "http://llm-service:8000/v1/chat/completions"
+                - name: model
+                  value: "PaddlePaddle/PaddleOCR-VL-1.5"
+                - name: timeout
+                  value: "30"
+              artifacts:
+                - name: big-image
+                  raw:
+                    data: "{{=workflow.parameters.request-data.current_big_image}}"
+
+          - name: small-image-analysis
+            template: yj-small-image-analysis-template
+            dependencies: [face-extract]
+            arguments:
+              parameters:
+                - name: llm-endpoint
+                  value: "http://llm-service:8000/v1/chat/completions"
+                - name: model
+                  value: "Qwen/Qwen3-VL-8B-Instruct"
+                - name: timeout
+                  value: "30"
+              artifacts:
+                - name: small-image
+                  raw:
+                    data: "{{=workflow.parameters.request-data.current_small_image}}"
+
+          # 4. 特征文档构建（等待并行任务完成）
+          - name: feature-builder
+            template: yj-feature-builder-template
+            dependencies: [scene-analysis, ocr-analysis, small-image-analysis]
+            arguments:
+              artifacts:
+                - name: scene-result
+                  from: "{{tasks.scene-analysis.outputs.artifacts.analysis-result}}"
+                - name: ocr-result
+                  from: "{{tasks.ocr-analysis.outputs.artifacts.analysis-result}}"
+                - name: small-image-result
+                  from: "{{tasks.small-image-analysis.outputs.artifacts.analysis-result}}"
+
+          # 5. 轨迹分析
+          - name: trajectory-analysis
+            template: yj-trajectory-analysis-template
+            dependencies: [feature-builder]
+            arguments:
+              parameters:
+                - name: person-id
+                  value: "{{workflow.parameters.person-id}}"
+                - name: mysql-endpoint
+                  value: "http://mysql-rest:8080/query"
+
+          # 6. 同行人分析
+          - name: companion-analysis
+            template: yj-companion-analysis-template
+            dependencies: [trajectory-analysis, companion-face-extract]
+            arguments:
+              parameters:
+                - name: cluster-k
+                  value: "10"
+                - name: threshold
+                  value: "0.5"
+                - name: min-images
+                  value: "2"
+              artifacts:
+                - name: face-samples
+                  from: "{{tasks.companion-face-extract.outputs.artifacts.companion-faces}}"
+                - name: feature-doc
+                  from: "{{tasks.feature-builder.outputs.artifacts.feature-document}}"
+
+          # 7. 预警评估
+          - name: warning-assess
+            template: yj-warning-assess-template
+            dependencies: [companion-analysis]
+            arguments:
+              parameters:
+                - name: llm-endpoint
+                  value: "http://llm-service:8000/v1/chat/completions"
+                - name: model
+                  value: "Qwen/Qwen3-VL-30B-A3B-Instruct"
+                - name: risk-threshold
+                  value: "medium"
+              artifacts:
+                - name: feature-doc
+                  from: "{{tasks.feature-builder.outputs.artifacts.feature-document}}"
+                - name: trajectory-context
+                  from: "{{tasks.trajectory-analysis.outputs.artifacts.trajectory-context}}"
+                - name: companion-analysis
+                  from: "{{tasks.companion-analysis.outputs.artifacts.companion-result}}"
+
+          # 8. 条件判断
+          - name: risk-condition
+            template: condition-template
+            dependencies: [warning-assess]
+            arguments:
+              parameters:
+                - name: risk-level
+                  value: "{{tasks.warning-assess.outputs.parameters.risk-level}}"
+                - name: threshold
+                  value: "medium"
+
+          # 9. 预警输出（满足条件时）
+          - name: alert-output
+            template: yj-alert-output-template
+            dependencies: [risk-condition]
+            when: "{{tasks.risk-condition.outputs.parameters.should-alert}} == true"
+            arguments:
+              parameters:
+                - name: output-type
+                  value: "kafka"
+                - name: kafka-topic
+                  value: "yj-alerts"
+              artifacts:
+                - name: warning-result
+                  from: "{{tasks.warning-assess.outputs.artifacts.warning-result}}"
+
+          # 10. 结果持久化
+          - name: result-persist
+            template: yj-result-persist-template
+            dependencies: [warning-assess]
+            arguments:
+              parameters:
+                - name: storage-root
+                  value: "/data/yj-warning"
+                - name: minio-bucket
+                  value: "yj-warning-results"
+              artifacts:
+                - name: analysis-record
+                  from: "{{tasks.warning-assess.outputs.artifacts.analysis-record}}"
+
+    # 人脸提取模板
+    - name: yj-face-extract-template
+      inputs:
+        parameters:
+          - name: confidence-threshold
+          - name: gpu-enabled
+          - name: feature-dim
+        artifacts:
+          - name: big-image
+            path: /inputs/big-image.json
+      outputs:
+        artifacts:
+          - name: face-result
+            path: /outputs/face-result.json
+      container:
+        image: yj-face-extract:v1
+        command: [python, -m, yj_face_extract]
+        args:
+          - --confidence
+          - "{{inputs.parameters.confidence-threshold}}"
+          - --gpu
+          - "{{inputs.parameters.gpu-enabled}}"
+          - --feature-dim
+          - "{{inputs.parameters.feature-dim}}"
+          - --input
+          - /inputs/big-image.json
+          - --output
+          - /outputs/face-result.json
+        resources:
+          limits:
+            nvidia.com/gpu: 0
+          requests:
+            memory: 512Mi
+            cpu: 500m
+
+    # 场景分析模板
+    - name: yj-scene-analysis-template
+      inputs:
+        parameters:
+          - name: llm-endpoint
+          - name: model
+          - name: timeout
+        artifacts:
+          - name: big-image
+            path: /inputs/big-image.json
+      outputs:
+        artifacts:
+          - name: analysis-result
+            path: /outputs/analysis-result.json
+      container:
+        image: yj-scene-analysis:v1
+        command: [python, -m, yj_llm_analysis]
+        args:
+          - --endpoint
+          - "{{inputs.parameters.llm-endpoint}}"
+          - --model
+          - "{{inputs.parameters.model}}"
+          - --timeout
+          - "{{inputs.parameters.timeout}}"
+          - --prompt-type
+          - scene
+          - --input
+          - /inputs/big-image.json
+          - --output
+          - /outputs/analysis-result.json
+        env:
+          - name: LLM_API_KEY
+            valueFrom:
+              secretKeyRef:
+                name: yj-llm-secret
+                key: api-key
+
+    # OCR分析模板
+    - name: yj-ocr-analysis-template
+      inputs:
+        parameters:
+          - name: llm-endpoint
+          - name: model
+          - name: timeout
+        artifacts:
+          - name: big-image
+            path: /inputs/big-image.json
+      outputs:
+        artifacts:
+          - name: analysis-result
+            path: /outputs/analysis-result.json
+      container:
+        image: yj-ocr-analysis:v1
+        command: [python, -m, yj_llm_analysis]
+        args:
+          - --endpoint
+          - "{{inputs.parameters.llm-endpoint}}"
+          - --model
+          - "{{inputs.parameters.model}}"
+          - --timeout
+          - "{{inputs.parameters.timeout}}"
+          - --prompt-type
+          - ocr
+          - --input
+          - /inputs/big-image.json
+          - --output
+          - /outputs/analysis-result.json
+        env:
+          - name: LLM_API_KEY
+            valueFrom:
+              secretKeyRef:
+                name: yj-llm-secret
+                key: api-key
+
+    # 小图分析模板
+    - name: yj-small-image-analysis-template
+      inputs:
+        parameters:
+          - name: llm-endpoint
+          - name: model
+          - name: timeout
+        artifacts:
+          - name: small-image
+            path: /inputs/small-image.json
+      outputs:
+        artifacts:
+          - name: analysis-result
+            path: /outputs/analysis-result.json
+      container:
+        image: yj-small-image-analysis:v1
+        command: [python, -m, yj_llm_analysis]
+        args:
+          - --endpoint
+          - "{{inputs.parameters.llm-endpoint}}"
+          - --model
+          - "{{inputs.parameters.model}}"
+          - --timeout
+          - "{{inputs.parameters.timeout}}"
+          - --prompt-type
+          - small-image
+          - --input
+          - /inputs/small-image.json
+          - --output
+          - /outputs/analysis-result.json
+        env:
+          - name: LLM_API_KEY
+            valueFrom:
+              secretKeyRef:
+                name: yj-llm-secret
+                key: api-key
+
+    # 特征文档构建模板
+    - name: yj-feature-builder-template
+      inputs:
+        artifacts:
+          - name: scene-result
+            path: /inputs/scene.json
+          - name: ocr-result
+            path: /inputs/ocr.json
+          - name: small-image-result
+            path: /inputs/small-image.json
+      outputs:
+        artifacts:
+          - name: feature-document
+            path: /outputs/feature-document.json
+      container:
+        image: yj-feature-builder:v1
+        command: [python, -m, yj_feature_builder]
+        args:
+          - --schema-version
+          - yj_feature_v3
+          - --scene-input
+          - /inputs/scene.json
+          - --ocr-input
+          - /inputs/ocr.json
+          - --small-image-input
+          - /inputs/small-image.json
+          - --output
+          - /outputs/feature-document.json
+
+    # 轨迹分析模板
+    - name: yj-trajectory-analysis-template
+      inputs:
+        parameters:
+          - name: person-id
+          - name: mysql-endpoint
+      outputs:
+        artifacts:
+          - name: trajectory-context
+            path: /outputs/trajectory-context.json
+      container:
+        image: yj-trajectory-analysis:v1
+        command: [python, -m, yj_trajectory_analysis]
+        args:
+          - --person-id
+          - "{{inputs.parameters.person-id}}"
+          - --mysql-endpoint
+          - "{{inputs.parameters.mysql-endpoint}}"
+          - --output
+          - /outputs/trajectory-context.json
+
+    # 同行人分析模板
+    - name: yj-companion-analysis-template
+      inputs:
+        parameters:
+          - name: cluster-k
+          - name: threshold
+          - name: min-images
+        artifacts:
+          - name: face-samples
+            path: /inputs/face-samples.json
+          - name: feature-doc
+            path: /inputs/feature-doc.json
+      outputs:
+        artifacts:
+          - name: companion-result
+            path: /outputs/companion-result.json
+      container:
+        image: yj-companion-analysis:v1
+        command: [python, -m, yj_companion_analysis]
+        args:
+          - --cluster-k
+          - "{{inputs.parameters.cluster-k}}"
+          - --threshold
+          - "{{inputs.parameters.threshold}}"
+          - --min-images
+          - "{{inputs.parameters.min-images}}"
+          - --face-samples
+          - /inputs/face-samples.json
+          - --feature-doc
+          - /inputs/feature-doc.json
+          - --output
+          - /outputs/companion-result.json
+
+    # 预警评估模板
+    - name: yj-warning-assess-template
+      inputs:
+        parameters:
+          - name: llm-endpoint
+          - name: model
+          - name: risk-threshold
+        artifacts:
+          - name: feature-doc
+            path: /inputs/feature-doc.json
+          - name: trajectory-context
+            path: /inputs/trajectory-context.json
+          - name: companion-analysis
+            path: /inputs/companion-analysis.json
+      outputs:
+        parameters:
+          - name: risk-level
+            valueFrom:
+              path: /outputs/risk-level.txt
+        artifacts:
+          - name: warning-result
+            path: /outputs/warning-result.json
+          - name: analysis-record
+            path: /outputs/analysis-record.json
+      container:
+        image: yj-warning-assess:v1
+        command: [python, -m, yj_warning_assess]
+        args:
+          - --endpoint
+          - "{{inputs.parameters.llm-endpoint}}"
+          - --model
+          - "{{inputs.parameters.model}}"
+          - --threshold
+          - "{{inputs.parameters.risk-threshold}}"
+          - --feature-doc
+          - /inputs/feature-doc.json
+          - --trajectory-context
+          - /inputs/trajectory-context.json
+          - --companion-analysis
+          - /inputs/companion-analysis.json
+          - --output
+          - /outputs/warning-result.json
+        env:
+          - name: LLM_API_KEY
+            valueFrom:
+              secretKeyRef:
+                name: yj-llm-secret
+                key: api-key
+
+    # 条件判断模板
+    - name: condition-template
+      inputs:
+        parameters:
+          - name: risk-level
+          - name: threshold
+      outputs:
+        parameters:
+          - name: should-alert
+            valueFrom:
+              expression: "{{inputs.parameters.risk-level}} == 'high' or ({{inputs.parameters.risk-level}} == 'medium' and {{inputs.parameters.threshold}} == 'medium')"
+      script:
+        image: python:3.11-slim
+        command: [python]
+        source: |
+          import sys
+          risk_level = "{{inputs.parameters.risk-level}}"
+          threshold = "{{inputs.parameters.threshold}}"
+          should_alert = risk_level == 'high' or (risk_level == 'medium' and threshold == 'medium')
+          print(f"Risk level: {risk_level}, Threshold: {threshold}, Should alert: {should_alert}")
+          with open('/outputs/should-alert.txt', 'w') as f:
+            f.write(str(should_alert))
+
+    # 预警输出模板
+    - name: yj-alert-output-template
+      inputs:
+        parameters:
+          - name: output-type
+          - name: kafka-topic
+        artifacts:
+          - name: warning-result
+            path: /inputs/warning-result.json
+      container:
+        image: yj-alert-output:v1
+        command: [python, -m, yj_alert_output]
+        args:
+          - --output-type
+          - "{{inputs.parameters.output-type}}"
+          - --kafka-topic
+          - "{{inputs.parameters.kafka-topic}}"
+          - --input
+          - /inputs/warning-result.json
+
+    # 结果持久化模板
+    - name: yj-result-persist-template
+      inputs:
+        parameters:
+          - name: storage-root
+          - name: minio-bucket
+        artifacts:
+          - name: analysis-record
+            path: /inputs/analysis-record.json
+      container:
+        image: yj-result-persist:v1
+        command: [python, -m, yj_result_persist]
+        args:
+          - --storage-root
+          - "{{inputs.parameters.storage-root}}"
+          - --minio-bucket
+          - "{{inputs.parameters.minio-bucket}}"
+          - --input
+          - /inputs/analysis-record.json
+---
+# Artifact Repository配置
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: yj-artifact-repositories
+  namespace: argo
+data:
+  minio: |
+    type: s3
+    bucket: yj-warning-artifacts
+    endpoint: minio:9000
+    insecure: true
+    accessKeySecret:
+      name: yj-minio-secret
+      key: accesskey
+    secretKeySecret:
+      name: yj-minio-secret
+      key: secretkey

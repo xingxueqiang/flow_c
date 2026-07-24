@@ -1,0 +1,19 @@
+﻿apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: workflow-controller-configmap
+  namespace: argo
+data:
+  config: |
+    artifactRepository:
+      archiveLogs: true
+      s3:
+        bucket: argo-workflows
+        endpoint: minio.default.svc.cluster.local:9000
+        insecure: true
+        accessKeySecret:
+          name: argo-minio-secret
+          key: accesskey
+        secretKeySecret:
+          name: argo-minio-secret
+          key: secretkey

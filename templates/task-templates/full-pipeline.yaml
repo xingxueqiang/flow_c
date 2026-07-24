@@ -1,0 +1,183 @@
+# 完整流程模板（包含预处理和后处理两个业务节点）
+#
+# 适用场景：
+# - 复杂分析任务：数据清洗 → 模型推理 → 结果判断 → 输出
+# - 高级预警系统：数据预处理 → 模型推理 → 预警逻辑 → 输出
+# - 推荐系统：特征工程 → 模型推理 → 结果排序/过滤 → 输出
+#
+# 流程：
+# 数据读入 → 特征生成 → 业务逻辑1（预处理）→ 模型服务 → 业务逻辑2（后处理）→ 结果输出
+
+name: full-pipeline
+description: 完整流程（包含预处理和后处理两个业务节点，最灵活）
+version: 1.0.0
+author: framework
+
+# 流程定义
+flow:
+  # Stage 1: 数据读入
+  - name: data-input
+    ref: data-fetch                 # 引用内置节点
+    type: builtin                   # 内置节点
+    position: 0
+    description: 从MinIO/S3/HTTP/Kafka读取数据
+    config:
+      source: minio
+      format: json
+    outputs:
+      - name: data
+        type: artifact
+        path: /inputs/data.json
+
+  # Stage 2: 特征生成
+  - name: feature-extraction
+    ref: feature-extract            # 引用内置节点
+    type: builtin
+    position: 1
+    dependencies: [data-input]
+    description: 提取数据特征
+    config:
+      type: image
+      method: cnn
+    inputs:
+      - name: data
+        from: data-input.outputs.data
+    outputs:
+      - name: raw-features
+        type: artifact
+        path: /outputs/raw_features.json
+
+  # Stage 3: 业务逻辑1（预处理）
+  - name: preprocessing
+    type: user                      # 用户自定义节点
+    position: 2
+    dependencies: [feature-extraction]
+    placeholder: true               # 占位符，等待用户填充
+    description: 用户自定义预处理逻辑（数据清洗、增强、特征工程）
+    inputs:
+      - name: raw-features
+        from: feature-extraction.outputs.raw-features
+    outputs:
+      - name: processed-features
+        type: artifact
+        path: /outputs/processed_features.json
+
+  # Stage 4: 模型服务（推理）
+  - name: model-inference
+    ref: model-inference            # 引用内置节点
+    type: builtin
+    position: 3
+    dependencies: [preprocessing]
+    description: 调用模型进行推理
+    config:
+      type: triton
+      model: default-model
+      version: latest
+    inputs:
+      - name: features
+        from: preprocessing.outputs.processed-features
+    outputs:
+      - name: predictions
+        type: artifact
+        path: /outputs/predictions.json
+      - name: confidence
+        type: parameter
+        jsonPath: {.confidence}
+
+  # Stage 5: 业务逻辑2（后处理）
+  - name: postprocessing
+    type: user                      # 用户自定义节点
+    position: 4
+    dependencies: [model-inference]
+    placeholder: true               # 占位符，等待用户填充
+    description: 用户自定义后处理逻辑（结果判断、过滤、聚合）
+    inputs:
+      - name: predictions
+        from: model-inference.outputs.predictions
+      - name: confidence
+        from: model-inference.outputs.confidence
+    outputs:
+      - name: final-result
+        type: artifact
+        path: /outputs/final_result.json
+
+  # Stage 6: 结果输出
+  - name: result-output
+    ref: data-sink                  # 引用内置节点
+    type: builtin
+    position: 5
+    dependencies: [postprocessing]
+    description: 输出结果到MinIO/Kafka/HTTP
+    config:
+      destination: minio
+      format: json
+    inputs:
+      - name: results
+        from: postprocessing.outputs.final-result
+
+# 模板默认参数
+defaultParams:
+  timeout: 30
+  retries: 3
+  batchSize: 100
+
+# 模板默认触发配置
+defaultTrigger:
+  type: kafka
+  config:
+    topic: data-events
+    broker: kafka:9092
+
+# 模板默认容器资源配置
+defaultResources:
+  limits:
+    memory: 2Gi
+    cpu: 2000m
+  requests:
+    memory: 1Gi
+    cpu: 1000m
+
+# 用户需要提供的脚本
+userScripts:
+  preprocessing:
+    name: 预处理脚本
+    required: true
+    defaultFunction: preprocess
+    description: 实现数据预处理逻辑
+  postprocessing:
+    name: 后处理脚本
+    required: true
+    defaultFunction: postprocess
+    description: 实现结果后处理逻辑
+
+# 使用示例
+examples:
+  - name: 高级预警分析
+    usage: |
+      # task.yaml
+      id: advanced-warning-analysis
+      template: full-pipeline
+      
+      businessLogic:
+        preprocessing:
+          script: data_preprocess.py
+          function: preprocess
+        postprocessing:
+          script: warning_judgment.py
+          function: judge_and_filter
+      
+      flow:
+        - name: model-inference
+          config:
+            type: triton
+            model: warning-model:v1
+        
+        - name: preprocessing
+          config:
+            normalization: true
+            featureSelection: auto
+        
+        - name: postprocessing
+          config:
+            riskThreshold: 0.8
+            alertLevel: high

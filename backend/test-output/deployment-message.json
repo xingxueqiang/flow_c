@@ -1,0 +1,9 @@
+{
+  "type": "model_update",
+  "modelName": "object-detection",
+  "version": "v2.4.0",
+  "source": "s3://algo-models/trained-model/latest",
+  "checksum": "abc123def456",
+  "deployStrategy": "blue_green",
+  "rolloutPercent": 100
+}

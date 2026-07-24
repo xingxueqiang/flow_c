@@ -1,0 +1,32 @@
+# 预警分析服务 - 轨迹分析容器镜像
+# 使用uv进行Python依赖管理
+
+FROM python:3.11-slim
+
+WORKDIR /app
+
+# 安装uv
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && curl -LsSf https://astral.sh/uv/install.sh | sh
+
+ENV PATH="/root/.local/bin:$PATH"
+ENV UV_INDEX_URL="https://mirrors.aliyun.com/pypi/simple/"
+ENV UV_EXTRA_INDEX_URL="https://pypi.tuna.tsinghua.edu.cn/simple/"
+
+COPY pyproject.toml .
+RUN uv pip install --system --no-cache httpx pydantic jsonschema numpy python-dateutil
+
+COPY scripts/yj_trajectory_analysis.py /app/yj_trajectory_analysis.py
+
+RUN mkdir -p /inputs /outputs
+
+ENV PYTHONUNBUFFERED=1
+
+ENTRYPOINT ["python", "/app/yj_trajectory_analysis.py"]
+CMD ["--help"]
+
+# 构建:
+# docker build -t yj-trajectory-analysis:v1 -f Dockerfile.trajectory .

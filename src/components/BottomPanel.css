@@ -1,0 +1,326 @@
+/* BottomPanel 样式 - 基础样式在App.css中定义 */
+
+.panel-tabs {
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  background-color: rgba(15, 23, 42, 0.5);
+  border-bottom: 1px solid #334155;
+}
+
+.tab-btn {
+  padding: 10px 16px;
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tab-btn:hover {
+  color: #e2e8f0;
+}
+
+.tab-btn.active {
+  color: #60a5fa;
+  border-bottom: 2px solid #3b82f6;
+}
+
+.tab-count {
+  background-color: #334155;
+  padding: 2px 6px;
+  border-radius: 8px;
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.tab-btn.active .tab-count {
+  background-color: rgba(59, 130, 246, 0.2);
+  color: #60a5fa;
+}
+
+.panel-body {
+  flex: 1;
+  overflow: hidden;
+}
+
+.panel-content {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 16px;
+  border-bottom: 1px solid #334155;
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.add-btn,
+.clear-btn {
+  padding: 4px 12px;
+  background-color: #334155;
+  border: none;
+  border-radius: 4px;
+  color: #e2e8f0;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.add-btn:hover,
+.clear-btn:hover {
+  background-color: #475569;
+}
+
+/* 变量列表 */
+.variables-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 16px;
+}
+
+.variable-item {
+  display: flex;
+  gap: 12px;
+  padding: 6px 8px;
+  background-color: rgba(15, 23, 42, 0.5);
+  border-radius: 4px;
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+
+.var-name {
+  color: #60a5fa;
+  font-weight: 500;
+}
+
+.var-value {
+  color: #e2e8f0;
+  flex: 1;
+}
+
+.var-type {
+  color: #64748b;
+  font-size: 11px;
+}
+
+/* 触发器列表 */
+.triggers-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 16px;
+}
+
+.trigger-item {
+  padding: 8px;
+  background-color: rgba(15, 23, 42, 0.5);
+  border-radius: 4px;
+  margin-bottom: 6px;
+}
+
+.trigger-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.trigger-type {
+  font-size: 14px;
+}
+
+.trigger-desc {
+  color: #e2e8f0;
+  font-size: 13px;
+}
+
+.trigger-details {
+  margin-top: 4px;
+  padding-left: 22px;
+  color: #64748b;
+  font-size: 11px;
+}
+
+/* 日志容器 */
+.logs-container {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 16px;
+  font-family: 'Consolas', monospace;
+}
+
+.results-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.result-item {
+  padding: 10px 12px;
+  background-color: rgba(15, 23, 42, 0.5);
+  border: 1px solid #334155;
+  border-radius: 6px;
+}
+
+.result-item-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.result-item-title {
+  color: #e2e8f0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.result-item-time,
+.result-item-path {
+  color: #64748b;
+  font-size: 11px;
+}
+
+.result-item-path {
+  margin-bottom: 8px;
+  word-break: break-all;
+}
+
+.result-item-data {
+  margin: 0;
+  padding: 10px;
+  background-color: rgba(2, 6, 23, 0.8);
+  border-radius: 4px;
+  color: #cbd5e1;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.log-item {
+  padding: 4px 8px;
+  font-size: 12px;
+  border-radius: 2px;
+  margin-bottom: 2px;
+}
+
+.log-item.info {
+  color: #94a3b8;
+}
+
+.log-item.success {
+  color: #22c55e;
+}
+
+.log-item.warning {
+  color: #f59e0b;
+}
+
+.log-item.error {
+  color: #ef4444;
+  background-color: rgba(239, 68, 68, 0.1);
+}
+
+.log-time {
+  color: #64748b;
+  margin-right: 8px;
+}
+
+.log-level {
+  margin-right: 8px;
+}
+
+.log-message {
+  color: #e2e8f0;
+}
+
+/* 边缘节点网格 */
+.edge-nodes-grid {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 16px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.edge-node-card {
+  padding: 12px;
+  background-color: rgba(15, 23, 42, 0.5);
+  border-radius: 8px;
+  border: 1px solid #334155;
+}
+
+.edge-node-card.online {
+  border-color: #22c55e;
+}
+
+.edge-node-card.offline {
+  border-color: #ef4444;
+  opacity: 0.6;
+}
+
+.node-status-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.node-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #64748b;
+}
+
+.node-status-dot.online {
+  background-color: #22c55e;
+}
+
+.node-status-dot.offline {
+  background-color: #ef4444;
+}
+
+.node-name {
+  color: #e2e8f0;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.node-info {
+  margin-bottom: 8px;
+}
+
+.node-ip {
+  color: #64748b;
+  font-size: 11px;
+}
+
+.node-metrics {
+  display: flex;
+  gap: 16px;
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.empty-hint {
+  text-align: center;
+  color: #64748b;
+  font-size: 13px;
+  padding: 20px;
+}

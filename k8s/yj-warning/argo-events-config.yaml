@@ -1,0 +1,98 @@
+apiVersion: argoproj.io/v1alpha1
+kind: EventSource
+metadata:
+  name: yj-warning-kafka
+  namespace: argo-events
+spec:
+  kafka:
+    # 预警分析Kafka触发
+    yj-warning-trigger:
+      url: kafka-service:9092
+      topic: yj-warning-events
+      partition: "0"
+      config: |
+        group.id = yj-warning-consumer-group
+        auto.offset.reset = earliest
+        enable.auto.commit = true
+        session.timeout.ms = 30000
+        heartbeat.interval.ms = 10000
+      connectionBackoff:
+        duration: 10s
+        steps: 5
+        factor: 2
+        jitter: 0.2
+      # JSON格式消息过滤器
+      jsonBody: true
+---
+apiVersion: argoproj.io/v1alpha1
+kind: EventSource
+metadata:
+  name: yj-warning-webhook
+  namespace: argo-events
+spec:
+  webhook:
+    # HTTP Webhook触发方式
+    yj-warning-webhook:
+      endpoint: /yj-warning/trigger
+      method: POST
+      port: "8080"
+      url: http://yj-warning-webhook-service:8080/yj-warning/trigger
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Sensor
+metadata:
+  name: yj-warning-sensor
+  namespace: argo-events
+spec:
+  dependencies:
+    - name: kafka-dep
+      eventSourceName: yj-warning-kafka
+      eventName: yj-warning-trigger
+      filters:
+        data:
+          # 过滤条件：只处理有person_id的消息
+          - path: body.person_id
+            type: string
+            value: "*"
+  triggers:
+    - template:
+        name: trigger-warning-workflow
+        k8s:
+          operation: create
+          source:
+            resource:
+              apiVersion: argoproj.io/v1alpha1
+              kind: Workflow
+              metadata:
+                generateName: yj-warning-analysis-
+                labels:
+                  workflow-type: yj-warning
+                  triggered-by: kafka
+              spec:
+                entrypoint: main-workflow
+                workflowTemplateRef:
+                  name: yj-warning-analysis-template
+                arguments:
+                  parameters:
+                    - name: request-data
+                      value: ""
+          parameters:
+            - src:
+                dependencyName: kafka-dep
+                dataTemplate: "{{ .Input.body }}"
+              dest: spec.arguments.parameters.0.value
+    # 可选：添加Webhook回调触发
+    - template:
+        name: trigger-webhook-workflow
+        k8s:
+          operation: create
+          source:
+            resource:
+              apiVersion: argoproj.io/v1alpha1
+              kind: Workflow
+              metadata:
+                generateName: yj-warning-webhook-
+              spec:
+                entrypoint: main-workflow
+                workflowTemplateRef:
+                  name: yj-warning-analysis-template

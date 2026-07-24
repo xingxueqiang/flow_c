@@ -1,0 +1,68 @@
+---
+# Source: flow-c/templates/emqx.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: emqx
+  namespace: flow-c
+spec:
+  type: NodePort
+  selector:
+    app: emqx
+  ports:
+  - name: mqtt
+    port: 1883
+    targetPort: mqtt
+    nodePort: 31883
+  - name: mqtts
+    port: 8883
+    targetPort: mqtts
+    nodePort: 31884
+  - name: http
+    port: 18083
+    targetPort: http
+    nodePort: 31885
+---
+# Source: flow-c/templates/emqx.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: emqx
+  namespace: flow-c
+  labels:
+    app: emqx
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: emqx
+  template:
+    metadata:
+      labels:
+        app: emqx
+    spec:
+      containers:
+      - name: emqx
+        image: emqx/emqx:5.7.0
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: mqtt
+          containerPort: 1883
+        - name: mqtts
+          containerPort: 8883
+        - name: http
+          containerPort: 18083
+        env:
+        - name: EMQX_LISTENER__TCP__EXTERNAL
+          value: "0.0.0.0:1883"
+        - name: EMQX_LISTENER__SSL__EXTERNAL
+          value: "0.0.0.0:8883"
+        - name: EMQX_MANAGEMENT__LISTENERS__HTTP__DEFAULT
+          value: "0.0.0.0:18083"
+        resources:
+          limits:
+            memory: 512Mi
+            cpu: "1"
+          requests:
+            memory: 256Mi
+            cpu: "0.5"

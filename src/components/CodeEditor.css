@@ -1,0 +1,114 @@
+/* 代码编辑器样式 */
+.code-editor {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  overflow: hidden;
+  background: #0d0d1a;
+}
+
+.code-editor.dark {
+  background: #0d0d1a;
+}
+
+.editor-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background: rgba(255, 255, 255, 0.05);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.language-badge {
+  padding: 4px 12px;
+  background: rgba(99, 102, 241, 0.2);
+  border-radius: 6px;
+  color: #6366f1;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.editor-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.action-btn {
+  padding: 6px 12px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  color: #888;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.action-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.15);
+  color: #fff;
+}
+
+.action-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.editor-body {
+  display: flex;
+  overflow: hidden;
+}
+
+.line-numbers {
+  min-width: 50px;
+  padding: 16px 12px;
+  background: rgba(255, 255, 255, 0.02);
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+  user-select: none;
+  overflow-y: auto;
+}
+
+.line-number {
+  color: #555;
+  font-size: 13px;
+  font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+  line-height: 1.6;
+  text-align: right;
+}
+
+.code-content {
+  flex: 1;
+  padding: 16px;
+  background: transparent;
+  border: none;
+  color: #e5e5e5;
+  font-size: 13px;
+  font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+  line-height: 1.6;
+  resize: none;
+  outline: none;
+  overflow: auto;
+}
+
+.code-content::placeholder {
+  color: #555;
+}
+
+.code-content:focus {
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.editor-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 16px;
+  background: rgba(255, 255, 255, 0.05);
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 12px;
+  color: #666;
+}
+
+.line-count, .char-count {
+  font-family: 'Consolas', monospace;
+}

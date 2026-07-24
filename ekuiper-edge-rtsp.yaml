@@ -1,0 +1,296 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ekuiper-config
+  namespace: flow-c
+data:
+  kuiper.yaml: |
+    basic:
+      stream:
+        workers: 1
+        bufferLength: 1024
+        batchSize: 100
+        batchInterval: 100
+      rule:
+        workers: 1
+        bufferLength: 1024
+    sinks:
+      mqtt:
+        server: tcp://emqx.flow-c.svc.cluster.local:1883
+        clientId: ekuiper-edge-client
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ekuiper-sources
+  namespace: flow-c
+data:
+  rtsp_source.json: |
+    {
+      "id": "rtsp_stream",
+      "type": "rtsp",
+      "protocol": {
+        "url": "rtsp://localhost:554/stream",
+        "transport": "tcp",
+        "bufferSize": 1024,
+        "reconnect": true,
+        "reconnectInterval": 5000
+      }
+    }
+  mqtt_source.json: |
+    {
+      "id": "mqtt_stream",
+      "type": "mqtt",
+      "protocol": {
+        "host": "emqx.flow-c.svc.cluster.local",
+        "port": 1883,
+        "topic": "edge/#",
+        "clientId": "ekuiper-mqtt-source"
+      }
+    }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ekuiper-rules
+  namespace: flow-c
+data:
+  rtsp_process_rule.json: |
+    {
+      "id": "rtsp_process_rule",
+      "name": "RTSP Video Processing",
+      "sql": "SELECT frame_id, timestamp, metadata, encode(frame_data, 'base64') as frame_base64 FROM rtsp_stream WHERE metadata.confidence > 0.8",
+      "actions": [
+        {
+          "id": "mqtt_output",
+          "name": "Send to MQTT",
+          "type": "mqtt",
+          "properties": {
+            "server": "tcp://emqx.flow-c.svc.cluster.local:1883",
+            "topic": "edge/video/processed",
+            "clientId": "ekuiper-rtsp-sink",
+            "qos": 1
+          }
+        }
+      ]
+    }
+  edge_forward_rule.json: |
+    {
+      "id": "edge_forward_rule",
+      "name": "Edge Data Forward",
+      "sql": "SELECT * FROM mqtt_stream WHERE topic LIKE 'edge/sensor/%'",
+      "actions": [
+        {
+          "id": "cloud_forward",
+          "name": "Forward to Cloud",
+          "type": "mqtt",
+          "properties": {
+            "server": "tcp://emqx.flow-c.svc.cluster.local:1883",
+            "topic": "cloud/edge/data",
+            "clientId": "ekuiper-edge-forward",
+            "qos": 1
+          }
+        }
+      ]
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ekuiper
+  namespace: flow-c
+  labels:
+    app: ekuiper
+    role: edge-processing
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ekuiper
+  template:
+    metadata:
+      labels:
+        app: ekuiper
+        role: edge-processing
+    spec:
+      containers:
+      - name: ekuiper
+        image: lfedge/ekuiper:1.13.0
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: rest
+          containerPort: 9081
+        - name: mqtt
+          containerPort: 1883
+        - name: rtsp
+          containerPort: 554
+        env:
+        - name: MQTT_BROKER_HOST
+          value: emqx.flow-c.svc.cluster.local
+        - name: MQTT_BROKER_PORT
+          value: "1883"
+        - name: LOG_LEVEL
+          value: "DEBUG"
+        volumeMounts:
+        - name: config
+          mountPath: /opt/kuiper/etc/kuiper.yaml
+          subPath: kuiper.yaml
+        - name: sources
+          mountPath: /opt/kuiper/etc/sources
+        - name: rules
+          mountPath: /opt/kuiper/etc/rules
+        - name: data
+          mountPath: /tmp/data
+        resources:
+          limits:
+            memory: 512Mi
+            cpu: "1"
+          requests:
+            memory: 256Mi
+            cpu: "0.5"
+      volumes:
+      - name: config
+        configMap:
+          name: ekuiper-config
+      - name: sources
+        configMap:
+          name: ekuiper-sources
+      - name: rules
+        configMap:
+          name: ekuiper-rules
+      - name: data
+        emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ekuiper
+  namespace: flow-c
+spec:
+  type: NodePort
+  selector:
+    app: ekuiper
+  ports:
+  - name: rest
+    port: 9081
+    targetPort: rest
+    nodePort: 32081
+  - name: mqtt
+    port: 1883
+    targetPort: mqtt
+    nodePort: 32767
+  - name: rtsp
+    port: 554
+    targetPort: rtsp
+    nodePort: 30054
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: edge-agent
+  namespace: flow-c
+  labels:
+    app: edge-agent
+    role: edge-gateway
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: edge-agent
+  template:
+    metadata:
+      labels:
+        app: edge-agent
+        role: edge-gateway
+    spec:
+      containers:
+      - name: edge-agent
+        image: lfedge/ekuiper:1.13.0
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: rest
+          containerPort: 9082
+        - name: mqtt
+          containerPort: 1884
+        - name: coap
+          containerPort: 5683
+        - name: http
+          containerPort: 8080
+        env:
+        - name: MQTT_BROKER_HOST
+          value: emqx.flow-c.svc.cluster.local
+        - name: MQTT_BROKER_PORT
+          value: "1883"
+        - name: EDGE_AGENT_MODE
+          value: "gateway"
+        - name: LOG_LEVEL
+          value: "DEBUG"
+        volumeMounts:
+        - name: agent-data
+          mountPath: /tmp/agent
+        resources:
+          limits:
+            memory: 256Mi
+            cpu: "0.5"
+          requests:
+            memory: 128Mi
+            cpu: "0.25"
+      volumes:
+      - name: agent-data
+        emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: edge-agent
+  namespace: flow-c
+spec:
+  type: NodePort
+  selector:
+    app: edge-agent
+  ports:
+  - name: rest
+    port: 9082
+    targetPort: rest
+    nodePort: 32082
+  - name: mqtt
+    port: 1884
+    targetPort: mqtt
+    nodePort: 32084
+  - name: coap
+    port: 5683
+    targetPort: coap
+    nodePort: 30568
+  - name: http
+    port: 8080
+    targetPort: http
+    nodePort: 30080
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: edge-agent-config
+  namespace: flow-c
+data:
+  agent.yaml: |
+    agent:
+      name: edge-gateway-01
+      version: 1.0.0
+      mode: gateway
+      heartbeatInterval: 30
+      reconnectInterval: 10
+    mqtt:
+      server: tcp://emqx.flow-c.svc.cluster.local:1883
+      clientId: edge-agent-01
+      username: ""
+      password: ""
+    http:
+      port: 8080
+      enabled: true
+    coap:
+      port: 5683
+      enabled: true
+    endpoints:
+      health: /health
+      metrics: /metrics
+      config: /config

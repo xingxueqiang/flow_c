@@ -1,0 +1,67 @@
+{{- if .Values.mqtt.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: emqx
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    app: emqx
+spec:
+  replicas: {{ .Values.mqtt.emqx.replicaCount }}
+  selector:
+    matchLabels:
+      app: emqx
+  template:
+    metadata:
+      labels:
+        app: emqx
+    spec:
+      containers:
+      - name: emqx
+        image: {{ .Values.mqtt.emqx.image.repository }}:{{ .Values.mqtt.emqx.image.tag }}
+        imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+        ports:
+        - name: mqtt
+          containerPort: {{ .Values.mqtt.emqx.service.mqttPort }}
+        - name: mqtts
+          containerPort: {{ .Values.mqtt.emqx.service.mqttsPort }}
+        - name: http
+          containerPort: {{ .Values.mqtt.emqx.service.httpPort }}
+        env:
+        - name: EMQX_LISTENER__TCP__EXTERNAL
+          value: "0.0.0.0:{{ .Values.mqtt.emqx.service.mqttPort }}"
+        - name: EMQX_LISTENER__SSL__EXTERNAL
+          value: "0.0.0.0:{{ .Values.mqtt.emqx.service.mqttsPort }}"
+        - name: EMQX_MANAGEMENT__LISTENERS__HTTP__DEFAULT
+          value: "0.0.0.0:{{ .Values.mqtt.emqx.service.httpPort }}"
+        resources:
+          limits:
+            memory: 512Mi
+            cpu: "1"
+          requests:
+            memory: 256Mi
+            cpu: "0.5"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: emqx
+  namespace: {{ .Values.global.namespace }}
+spec:
+  type: {{ .Values.mqtt.emqx.service.type }}
+  selector:
+    app: emqx
+  ports:
+  - name: mqtt
+    port: {{ .Values.mqtt.emqx.service.mqttPort }}
+    targetPort: mqtt
+    nodePort: 31883
+  - name: mqtts
+    port: {{ .Values.mqtt.emqx.service.mqttsPort }}
+    targetPort: mqtts
+    nodePort: 31884
+  - name: http
+    port: {{ .Values.mqtt.emqx.service.httpPort }}
+    targetPort: http
+    nodePort: 31885
+{{- end }}

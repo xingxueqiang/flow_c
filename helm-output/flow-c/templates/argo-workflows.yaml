@@ -1,0 +1,137 @@
+---
+# Source: flow-c/templates/argo-workflows.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: argo-workflow-controller
+  namespace: flow-c
+---
+# Source: flow-c/templates/argo-workflows.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: argo-server
+  namespace: flow-c
+---
+# Source: flow-c/templates/argo-workflows.yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: argo-minio-secret
+  namespace: flow-c
+type: Opaque
+data:
+  accesskey: YWRtaW4=
+  secretkey: cGFzc3dvcmQ=
+---
+# Source: flow-c/templates/argo-workflows.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: workflow-controller-configmap
+  namespace: flow-c
+data:
+  config: |
+    artifactRepository:
+      archiveLogs: true
+      s3:
+        bucket: argo-workflows
+        endpoint: minio.flow-c.svc.cluster.local:9000
+        insecure: true
+        accessKeySecret:
+          name: argo-minio-secret
+          key: accesskey
+        secretKeySecret:
+          name: argo-minio-secret
+          key: secretkey
+---
+# Source: flow-c/templates/argo-workflows.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: argo-workflow-controller
+rules:
+- apiGroups: ["argoproj.io"]
+  resources: ["workflows", "workflows/finalizers", "workflowtemplates", "workflowtemplates/finalizers", "clusterworkflowtemplates", "clusterworkflowtemplates/finalizers"]
+  verbs: ["*"]
+- apiGroups: [""]
+  resources: ["pods", "pods/log", "services", "configmaps", "secrets", "events", "persistentvolumeclaims"]
+  verbs: ["*"]
+- apiGroups: ["apps"]
+  resources: ["deployments"]
+  verbs: ["*"]
+- apiGroups: ["batch"]
+  resources: ["jobs"]
+  verbs: ["*"]
+---
+# Source: flow-c/templates/argo-workflows.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: argo-server
+rules:
+- apiGroups: ["argoproj.io"]
+  resources: ["workflows", "workflowtemplates", "clusterworkflowtemplates", "cronworkflows"]
+  verbs: ["*"]
+- apiGroups: [""]
+  resources: ["pods", "pods/log", "events"]
+  verbs: ["get", "list", "watch"]
+---
+# Source: flow-c/templates/argo-workflows.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: argo-workflow-controller
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: argo-workflow-controller
+subjects:
+- kind: ServiceAccount
+  name: argo-workflow-controller
+  namespace: flow-c
+---
+# Source: flow-c/templates/argo-workflows.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: argo-server
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: argo-server
+subjects:
+- kind: ServiceAccount
+  name: argo-server
+  namespace: flow-c
+---
+# Source: flow-c/templates/argo-workflows.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: argo-workflow-controller
+  namespace: flow-c
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: argo-workflow-controller
+  template:
+    metadata:
+      labels:
+        app: argo-workflow-controller
+    spec:
+      serviceAccountName: argo-workflow-controller
+      containers:
+      - name: workflow-controller
+        image: argoproj/workflow-controller:v3.5.4
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: ARGO_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        - name: LEADER_ELECTION_IDENTITY
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name

@@ -1,0 +1,70 @@
+---
+# Source: flow-c/templates/ekuiper.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: ekuiper
+  namespace: flow-c
+spec:
+  type: NodePort
+  selector:
+    app: ekuiper
+  ports:
+  - name: rest
+    port: 9081
+    targetPort: rest
+    nodePort: 32081
+  - name: mqtt
+    port: 1883
+    targetPort: mqtt
+    nodePort: 32767
+---
+# Source: flow-c/templates/ekuiper.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ekuiper
+  namespace: flow-c
+  labels:
+    app: ekuiper
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ekuiper
+  template:
+    metadata:
+      labels:
+        app: ekuiper
+    spec:
+      containers:
+      - name: ekuiper
+        image: lfedge/ekuiper:1.13.0
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: rest
+          containerPort: 9081
+        - name: mqtt
+          containerPort: 1883
+        env:
+        - name: MQTT_BROKER_HOST
+          value: emqx.flow-c.svc.cluster.local
+        - name: MQTT_BROKER_PORT
+          value: "1883"
+        volumeMounts:
+        - name: data
+          mountPath: /tmp/data
+        - name: rules
+          mountPath: /tmp/rules
+        resources:
+          limits:
+            memory: 256Mi
+            cpu: "0.5"
+          requests:
+            memory: 128Mi
+            cpu: "0.25"
+      volumes:
+      - name: data
+        emptyDir: {}
+      - name: rules
+        emptyDir: {}

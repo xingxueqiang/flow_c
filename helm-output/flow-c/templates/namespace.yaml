@@ -1,0 +1,6 @@
+---
+# Source: flow-c/templates/namespace.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: flow-c

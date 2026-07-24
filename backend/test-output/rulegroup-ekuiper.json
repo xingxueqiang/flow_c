@@ -1,0 +1,65 @@
+{
+  "apiVersion": "ekuiper.org/v1alpha1",
+  "kind": "RuleGroup",
+  "metadata": {
+    "name": "video-analysis",
+    "namespace": "flow-c",
+    "labels": {
+      "app": "flow-c-edge",
+      "app.kubernetes.io/name": "video-analysis"
+    }
+  },
+  "spec": {
+    "selector": {
+      "matchLabels": {
+        "edge.ekuiper.org/node": "edge"
+      }
+    },
+    "replicas": 1,
+    "rules": [
+      {
+        "id": "rule-rtsp-input",
+        "name": "RTSP视频源",
+        "sql": "SELECT * FROM mqtt_rtsp_input WHERE topic = 'edge/rtsp/stream'",
+        "actions": [
+          {
+            "id": "log",
+            "type": "log",
+            "properties": {}
+          }
+        ],
+        "options": {
+          "isEventTime": false,
+          "interval": "0",
+          "parallel": false
+        }
+      }
+    ],
+    "resources": {
+      "limits": {
+        "memory": "256Mi",
+        "cpu": "500m"
+      },
+      "requests": {
+        "memory": "128Mi",
+        "cpu": "100m"
+      }
+    },
+    "image": "lfedge/ekuiper:latest",
+    "imagePullPolicy": "IfNotPresent",
+    "serviceAccountName": "ekuiper-operator",
+    "env": [
+      {
+        "name": "EKUIPER__BASIC__CONSOLELOG",
+        "value": "true"
+      },
+      {
+        "name": "EKUIPER__CONNECTORS__MQTT__DEFAULT__SERVER",
+        "value": "tcp://emqx.flow-c.svc.cluster.local:1883"
+      }
+    ],
+    "dataVolume": {
+      "emptyDir": {}
+    }
+  }
+}

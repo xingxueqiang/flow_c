@@ -1,0 +1,255 @@
+/* 左侧边栏样式 - 优化尺寸 */
+.sidebar {
+  width: 200px;
+  min-width: 200px;
+  height: 100%;
+  background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* 紧凑头部 */
+.sidebar-header {
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  flex-shrink: 0;
+}
+
+.header-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.sidebar-header h2 {
+  color: #fff;
+  font-size: 14px;
+  margin: 0;
+}
+
+.sidebar-hint {
+  color: #888;
+  font-size: 11px;
+  margin: 0;
+}
+
+/* 分类列表容器 - 支持滚动 */
+.category-list {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* 自定义滚动条样式 */
+.category-list::-webkit-scrollbar {
+  width: 4px;
+}
+
+.category-list::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.category-list::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 2px;
+}
+
+.category-list::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+/* 分类区域 */
+.category-section {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.category-header {
+  width: 100%;
+  padding: 10px 12px;
+  background: transparent;
+  border: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.category-header:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.category-icon {
+  color: #888;
+  font-size: 8px;
+  width: 10px;
+}
+
+.category-icon-emoji {
+  font-size: 14px;
+}
+
+.category-label {
+  color: #fff;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.category-count {
+  padding: 1px 6px;
+  border-radius: 8px;
+  font-size: 10px;
+  margin-left: auto;
+}
+
+/* 节点列表 - 层级缩进 */
+.node-list {
+  padding: 6px 12px 10px 24px;
+  border-left: 2px solid;
+  margin-left: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+/* 节点列表滚动条 */
+.node-list::-webkit-scrollbar {
+  width: 3px;
+}
+
+.node-list::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.node-list::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 2px;
+}
+
+/* 创建自定义节点按钮（内联） */
+.create-custom-btn-inline {
+  width: 100%;
+  padding: 6px 10px;
+  background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+  border: none;
+  border-radius: 6px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.create-custom-btn-inline:hover {
+  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+}
+
+/* 自定义节点入口容器（通用分类下） */
+.custom-node-entry-inline {
+  padding: 6px 12px;
+}
+
+.node-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  cursor: grab;
+  transition: all 0.2s ease;
+}
+
+.node-item:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.15);
+  transform: translateX(2px);
+}
+
+.node-item.dragging {
+  opacity: 0.5;
+  cursor: grabbing;
+}
+
+.node-icon {
+  font-size: 14px;
+}
+
+.node-label {
+  color: #fff;
+  font-size: 12px;
+  flex: 1;
+}
+
+.platform-badge {
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.platform-badge.custom-badge {
+  background: rgba(99, 102, 241, 0.15);
+  color: #818cf8;
+}
+
+/* 自定义节点平台标识 - 云端 */
+.platform-badge.cloud-badge {
+  background: rgba(59, 130, 246, 0.15);
+  color: #3b82f6;
+}
+
+/* 自定义节点平台标识 - 边端 */
+.platform-badge.edge-badge {
+  background: rgba(34, 197, 94, 0.15);
+  color: #22c55e;
+}
+
+/* 自定义节点编辑按钮 */
+.node-edit-btn {
+  padding: 1px 4px;
+  background: rgba(255, 255, 255, 0.08);
+  border: none;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 11px;
+  opacity: 0.6;
+  transition: all 0.2s ease;
+}
+
+.node-edit-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+  opacity: 1;
+}
+
+/* 自定义节点分区 */
+.custom-nodes-section {
+  margin-top: 8px;
+}
+
+.section-divider {
+  padding: 8px 12px;
+  color: #6366f1;
+  font-size: 11px;
+  font-weight: 500;
+  border-top: 1px solid rgba(99, 102, 241, 0.2);
+}
+
+.custom-node-list .node-item {
+  background: rgba(99, 102, 241, 0.05);
+  border-color: rgba(99, 102, 241, 0.15);
+}
+
+.custom-node-list .node-item:hover {
+  background: rgba(99, 102, 241, 0.1);
+  border-color: rgba(99, 102, 241, 0.25);
+}

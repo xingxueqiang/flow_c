@@ -1,0 +1,35 @@
+{
+  "timestamp": "2026-06-23T08:51:06.705Z",
+  "cameraId": "camera-001",
+  "frameId": "frame-12345",
+  "imageUrl": "rtsp://camera.local/stream",
+  "metadata": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 30,
+    "confidence": 0.92
+  },
+  "objects": [
+    {
+      "class": "person",
+      "confidence": 0.95,
+      "bbox": [
+        100,
+        200,
+        150,
+        250
+      ]
+    },
+    {
+      "class": "car",
+      "confidence": 0.88,
+      "bbox": [
+        300,
+        400,
+        450,
+        500
+      ]
+    }
+  ],
+  "rawPayload": "c2ltdWxhdGVkIGZyYW1lIGRhdGE="
+}

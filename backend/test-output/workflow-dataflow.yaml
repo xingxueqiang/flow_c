@@ -1,0 +1,106 @@
+{
+  "apiVersion": "argoproj.io/v1alpha1",
+  "kind": "Workflow",
+  "metadata": {
+    "generateName": "edge-training-"
+  },
+  "spec": {
+    "entrypoint": "main",
+    "templates": [
+      {
+        "name": "main",
+        "dag": {
+          "tasks": [
+            {
+              "name": "data-clean",
+              "template": "data-clean"
+            },
+            {
+              "name": "feature-eng",
+              "template": "feature-eng",
+              "dependencies": [
+                "data-clean"
+              ]
+            },
+            {
+              "name": "model-train",
+              "template": "model-train",
+              "dependencies": [
+                "feature-eng"
+              ]
+            },
+            {
+              "name": "model-eval",
+              "template": "model-eval",
+              "dependencies": [
+                "model-train"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "name": "data-clean",
+        "container": {
+          "image": "flow-c/data-cleaner:latest",
+          "args": [
+            "--input",
+            "s3://edge-data/camera/camera-001/2026-06-23T08-51-06-705Z.json"
+          ]
+        }
+      },
+      {
+        "name": "feature-eng",
+        "container": {
+          "image": "flow-c/feature-engineer:latest",
+          "resources": {
+            "limits": {
+              "cpu": "2",
+              "memory": "4Gi"
+            }
+          }
+        }
+      },
+      {
+        "name": "model-train",
+        "container": {
+          "image": "flow-c/model-trainer:latest",
+          "args": [
+            "--epochs",
+            "10",
+            "--batch-size",
+            "32"
+          ],
+          "resources": {
+            "limits": {
+              "nvidia.com/gpu": "1",
+              "memory": "16Gi"
+            }
+          }
+        }
+      },
+      {
+        "name": "model-eval",
+        "container": {
+          "image": "flow-c/model-evaluator:latest",
+          "args": [
+            "--threshold",
+            "0.9"
+          ]
+        }
+      }
+    ],
+    "arguments": {
+      "parameters": [
+        {
+          "name": "inputData",
+          "value": "s3://edge-data/camera/camera-001/2026-06-23T08-51-06-705Z.json"
+        },
+        {
+          "name": "outputModel",
+          "value": "s3://algo-models/trained-model/latest"
+        }
+      ]
+    }
+  }
+}

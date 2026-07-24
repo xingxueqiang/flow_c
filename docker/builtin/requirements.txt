@@ -1,0 +1,39 @@
+# 内置通用节点依赖包
+# 核心依赖
+httpx>=0.24.0
+numpy>=1.24.0
+
+# 可选依赖（按需安装）
+# MinIO/S3对象存储
+minio>=7.1.0
+boto3>=1.28.0
+
+# Kafka消息队列
+kafka-python>=2.0.2
+
+# MySQL数据库
+pymysql>=1.1.0
+
+# ONNX Runtime
+onnxruntime>=1.15.0
+
+# PyTorch（可选，大体积）
+# torch>=2.0.0
+# torchvision>=0.15.0
+
+# TensorFlow（可选，大体积）
+# tensorflow>=2.13.0
+
+# Transformers（可选，用于BERT/CLIP等）
+# transformers>=4.30.0
+# sentence-transformers>=2.2.0
+
+# Scikit-learn（可选）
+# scikit-learn>=1.3.0
+
+# 图像处理
+Pillow>=10.0.0
+
+# 数据格式
+pandas>=2.0.0
+pyarrow>=12.0.0  # Parquet支持

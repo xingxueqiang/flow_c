@@ -1,0 +1,146 @@
+# 标准流程模板（模型服务在前，业务逻辑在后）
+# 
+# 适用场景：
+# - 预警分析：特征提取 → 模型推理 → 风险判断 → 输出
+# - 推荐系统：特征提取 → 模型推理 → 结果排序 → 输出
+# - 异常检测：特征提取 → 模型推理 → 报警决策 → 输出
+# - 目标检测：特征提取 → 模型推理 → 后处理NMS → 输出
+#
+# 流程：
+# 数据读入 → 特征生成 → 模型服务 → 业务逻辑 → 结果输出
+
+name: standard-pipeline
+description: 标准流程（模型服务在前，业务逻辑在后处理模型输出）
+version: 1.0.0
+author: framework
+
+# 流程定义
+flow:
+  # Stage 1: 数据读入
+  - name: data-input
+    ref: data-fetch                 # 引用内置节点
+    type: builtin                   # 内置节点
+    position: 0
+    description: 从MinIO/S3/HTTP/Kafka读取数据
+    config:
+      source: minio
+      format: json
+    outputs:
+      - name: data
+        type: artifact
+        path: /inputs/data.json
+
+  # Stage 2: 特征生成
+  - name: feature-extraction
+    ref: feature-extract            # 引用内置节点
+    type: builtin
+    position: 1
+    dependencies: [data-input]
+    description: 提取数据特征（图像/文本/数值）
+    config:
+      type: image
+      method: cnn
+    inputs:
+      - name: data
+        from: data-input.outputs.data
+    outputs:
+      - name: features
+        type: artifact
+        path: /outputs/features.json
+
+  # Stage 3: 模型服务（推理）
+  - name: model-inference
+    ref: model-inference            # 引用内置节点
+    type: builtin
+    position: 2
+    dependencies: [feature-extraction]
+    description: 调用模型进行推理预测
+    config:
+      type: triton
+      model: default-model
+      version: latest
+    inputs:
+      - name: features
+        from: feature-extraction.outputs.features
+    outputs:
+      - name: predictions
+        type: artifact
+        path: /outputs/predictions.json
+      - name: confidence
+        type: parameter
+        jsonPath: {.confidence}
+
+  # Stage 4: 业务逻辑（用户自定义）
+  - name: business-processing
+    type: user                      # 用户自定义节点
+    position: 3
+    dependencies: [model-inference]
+    placeholder: true               # 占位符，等待用户填充
+    description: 用户自定义业务逻辑（处理模型推理结果）
+    inputs:
+      - name: predictions
+        from: model-inference.outputs.predictions
+      - name: confidence
+        from: model-inference.outputs.confidence
+    outputs:
+      - name: result
+        type: artifact
+        path: /outputs/result.json
+
+  # Stage 5: 结果输出
+  - name: result-output
+    ref: data-sink                  # 引用内置节点
+    type: builtin
+    position: 4
+    dependencies: [business-processing]
+    description: 输出结果到MinIO/Kafka/HTTP
+    config:
+      destination: minio
+      format: json
+    inputs:
+      - name: results
+        from: business-processing.outputs.result
+
+# 模板默认参数
+defaultParams:
+  timeout: 30
+  retries: 3
+  batchSize: 100
+
+# 模板默认触发配置
+defaultTrigger:
+  type: kafka
+  config:
+    topic: data-events
+    broker: kafka:9092
+
+# 模板默认容器资源配置
+defaultResources:
+  limits:
+    memory: 1Gi
+    cpu: 1000m
+  requests:
+    memory: 512Mi
+    cpu: 500m
+
+# 使用示例
+examples:
+  - name: 预警分析任务
+    usage: |
+      # task.yaml
+      id: warning-analysis
+      template: standard-pipeline
+      
+      businessLogic:
+        script: warning_judgment.py
+        function: judge_risk
+      
+      flow:
+        - name: model-inference
+          config:
+            type: triton
+            model: warning-model:v1
+        
+        - name: business-processing
+          config:
+            riskThreshold: 0.8

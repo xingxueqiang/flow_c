@@ -1,0 +1,151 @@
+# 预处理流程模板（业务逻辑在前，模型服务在后）
+#
+# 适用场景：
+# - 图像分类：图像预处理 → 模型推理 → 输出
+# - 语音识别：音频降噪 → 模型推理 → 输出
+# - 文本分类：文本清洗 → 模型推理 → 输出
+# - 数据分析：数据清洗 → 模型推理 → 输出
+#
+# 流程：
+# 数据读入 → 特征生成 → 业务逻辑（预处理）→ 模型服务 → 结果输出
+
+name: preprocessing-pipeline
+description: 预处理流程（业务逻辑在前进行数据预处理，模型服务在后）
+version: 1.0.0
+author: framework
+
+# 流程定义
+flow:
+  # Stage 1: 数据读入
+  - name: data-input
+    ref: data-fetch                 # 引用内置节点
+    type: builtin                   # 内置节点
+    position: 0
+    description: 从MinIO/S3/HTTP读取数据
+    config:
+      source: minio
+      format: json
+    outputs:
+      - name: data
+        type: artifact
+        path: /inputs/data.json
+
+  # Stage 2: 特征生成
+  - name: feature-extraction
+    ref: feature-extract            # 引用内置节点
+    type: builtin
+    position: 1
+    dependencies: [data-input]
+    description: 提取原始特征
+    config:
+      type: image
+      method: default
+    inputs:
+      - name: data
+        from: data-input.outputs.data
+    outputs:
+      - name: raw-features
+        type: artifact
+        path: /outputs/raw_features.json
+
+  # Stage 3: 业务逻辑（预处理）
+  - name: preprocessing
+    type: user                      # 用户自定义节点
+    position: 2
+    dependencies: [feature-extraction]
+    placeholder: true               # 占位符，等待用户填充
+    description: 用户自定义预处理逻辑（数据清洗、增强、转换）
+    inputs:
+      - name: raw-features
+        from: feature-extraction.outputs.raw-features
+    outputs:
+      - name: processed-features
+        type: artifact
+        path: /outputs/processed_features.json
+
+  # Stage 4: 模型服务（推理）
+  - name: model-inference
+    ref: model-inference            # 引用内置节点
+    type: builtin
+    position: 3
+    dependencies: [preprocessing]
+    description: 调用模型进行推理
+    config:
+      type: triton
+      model: default-model
+      version: latest
+    inputs:
+      - name: features
+        from: preprocessing.outputs.processed-features
+    outputs:
+      - name: predictions
+        type: artifact
+        path: /outputs/predictions.json
+      - name: confidence
+        type: parameter
+        jsonPath: {.confidence}
+
+  # Stage 5: 结果输出
+  - name: result-output
+    ref: data-sink                  # 引用内置节点
+    type: builtin
+    position: 4
+    dependencies: [model-inference]
+    description: 输出结果
+    config:
+      destination: minio
+      format: json
+    inputs:
+      - name: results
+        from: model-inference.outputs.predictions
+
+# 模板默认参数
+defaultParams:
+  timeout: 30
+  retries: 3
+  batchSize: 100
+
+# 模板默认触发配置
+defaultTrigger:
+  type: kafka
+  config:
+    topic: data-events
+    broker: kafka:9092
+
+# 模板默认容器资源配置
+defaultResources:
+  limits:
+    memory: 1Gi
+    cpu: 1000m
+  requests:
+    memory: 512Mi
+    cpu: 500m
+
+# 使用示例
+examples:
+  - name: 图像分类任务
+    usage: |
+      # task.yaml
+      id: image-classification
+      template: preprocessing-pipeline
+      
+      businessLogic:
+        script: image_preprocess.py
+        function: preprocess
+      
+      flow:
+        - name: data-input
+          config:
+            source: minio
+            format: image
+        
+        - name: preprocessing
+          config:
+            resize: [224, 224]
+            normalize: true
+            augmentation: false
+        
+        - name: model-inference
+          config:
+            type: triton
+            model: resnet50:v1

@@ -1,0 +1,28 @@
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: argo-events-controller
+  namespace: flow-c
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: argo-events-controller
+  template:
+    metadata:
+      labels:
+        app: argo-events-controller
+    spec:
+      serviceAccountName: argo-events-controller
+      volumes:
+      - name: config
+        configMap:
+          name: argo-events-config
+      containers:
+      - name: controller
+        image: quay.io/argoproj/argo-events:latest
+        imagePullPolicy: IfNotPresent
+        command: ["argo-events", "controller"]
+        volumeMounts:
+        - name: config
+          mountPath: /etc/argo-events

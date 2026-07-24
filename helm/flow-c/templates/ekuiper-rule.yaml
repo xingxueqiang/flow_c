@@ -1,0 +1,113 @@
+{{- if .Values.ekuiper.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ekuiper-rules
+  namespace: {{ .Values.global.namespace }}
+data:
+  training_rule.json: |
+    {
+      "id": "training_rule",
+      "name": "Training Workflow Trigger",
+      "sql": "SELECT * FROM mqtt_stream WHERE action = 'train'",
+      "actions": [
+        {
+          "id": "argo-workflow-trigger",
+          "name": "HTTP POST to Argo Events",
+          "type": "rest",
+          "properties": {
+            "url": "http://training-webhook.{{ .Values.global.namespace }}.svc.cluster.local:12000/train",
+            "method": "POST",
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": "{\"modelName\": \"${modelName}\", \"dataPath\": \"${dataPath}\", \"timestamp\": \"${timestamp}\"}"
+          }
+        }
+      ]
+    }
+  mqtt_source.json: |
+    {
+      "id": "mqtt_stream",
+      "type": "mqtt",
+      "protocol": {
+        "host": "emqx.{{ .Values.global.namespace }}.svc.cluster.local",
+        "port": {{ .Values.mqtt.emqx.service.mqttPort }},
+        "topic": "edge/training/request",
+        "clientId": "ekuiper-training-client"
+      }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ekuiper
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    app: ekuiper
+spec:
+  replicas: {{ .Values.ekuiper.replicaCount }}
+  selector:
+    matchLabels:
+      app: ekuiper
+  template:
+    metadata:
+      labels:
+        app: ekuiper
+    spec:
+      containers:
+      - name: ekuiper
+        image: {{ .Values.ekuiper.image.repository }}:{{ .Values.ekuiper.image.tag }}
+        imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+        ports:
+        - name: rest
+          containerPort: {{ .Values.ekuiper.service.restPort }}
+        - name: mqtt
+          containerPort: {{ .Values.ekuiper.service.mqttPort }}
+        env:
+        - name: MQTT_BROKER_HOST
+          value: emqx.{{ .Values.global.namespace }}.svc.cluster.local
+        - name: MQTT_BROKER_PORT
+          value: "{{ .Values.mqtt.emqx.service.mqttPort }}"
+        volumeMounts:
+        - name: data
+          mountPath: /tmp/data
+        - name: rules
+          mountPath: /tmp/rules
+        - name: ekuiper-rules
+          mountPath: /opt/kuiper/etc/rules
+        resources:
+          limits:
+            memory: 256Mi
+            cpu: "0.5"
+          requests:
+            memory: 128Mi
+            cpu: "0.25"
+      volumes:
+      - name: data
+        emptyDir: {}
+      - name: rules
+        emptyDir: {}
+      - name: ekuiper-rules
+        configMap:
+          name: ekuiper-rules
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ekuiper
+  namespace: {{ .Values.global.namespace }}
+spec:
+  type: {{ .Values.ekuiper.service.type }}
+  selector:
+    app: ekuiper
+  ports:
+  - name: rest
+    port: {{ .Values.ekuiper.service.restPort }}
+    targetPort: rest
+    nodePort: 32081
+  - name: mqtt
+    port: {{ .Values.ekuiper.service.mqttPort }}
+    targetPort: mqtt
+    nodePort: 32767
+{{- end }}

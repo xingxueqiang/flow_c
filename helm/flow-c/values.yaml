@@ -1,0 +1,78 @@
+global:
+  namespace: flow-c
+  imagePullPolicy: IfNotPresent
+
+minio:
+  enabled: true
+  image:
+    repository: minio/minio
+    tag: latest
+  accessKey: admin
+  secretKey: password
+  buckets:
+    - argo-artifacts
+    - argo-workflows
+    - algo-models
+    - edge-data
+  persistence:
+    enabled: true
+    size: 10Gi
+  service:
+    type: NodePort
+    port: 9000
+    consolePort: 9001
+
+argo:
+  workflows:
+    enabled: true
+    controller:
+      image:
+        repository: argoproj/workflow-controller
+        tag: v3.5.4
+      replicaCount: 1
+    server:
+      enabled: false
+    artifactRepository:
+      s3:
+        bucket: argo-workflows
+        endpoint: minio.flow-c.svc.cluster.local:9000
+        insecure: true
+  events:
+    enabled: true
+    controller:
+      image:
+        repository: argoproj/argo-events-controller
+        tag: v1.9.0
+      replicaCount: 1
+    sensor:
+      image:
+        repository: argoproj/argo-events-sensor
+        tag: v1.9.0
+    gateway:
+      image:
+        repository: argoproj/argo-events-gateway
+        tag: v1.9.0
+
+mqtt:
+  enabled: true
+  emqx:
+    image:
+      repository: emqx/emqx
+      tag: 5.7.0
+    replicaCount: 1
+    service:
+      type: NodePort
+      mqttPort: 1883
+      mqttsPort: 8883
+      httpPort: 18083
+
+ekuiper:
+  enabled: true
+  image:
+    repository: lfedge/ekuiper
+    tag: 1.13.0
+  replicaCount: 1
+  service:
+    type: NodePort
+    restPort: 9081
+    mqttPort: 1883

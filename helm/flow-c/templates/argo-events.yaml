@@ -1,0 +1,87 @@
+﻿{{- if .Values.argo.events.enabled }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: argo-events-controller
+  namespace: {{ .Values.global.namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: argo-events-controller
+rules:
+- apiGroups: ["argoproj.io"]
+  resources: ["eventsources", "eventsources/finalizers", "sensors", "sensors/finalizers", "eventbus", "eventbus/finalizers"]
+  verbs: ["*"]
+- apiGroups: [""]
+  resources: ["pods", "pods/log", "services", "configmaps", "secrets", "events", "persistentvolumeclaims"]
+  verbs: ["*"]
+- apiGroups: ["apps"]
+  resources: ["deployments", "statefulsets"]
+  verbs: ["*"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: argo-events-controller
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: argo-events-controller
+subjects:
+- kind: ServiceAccount
+  name: argo-events-controller
+  namespace: {{ .Values.global.namespace }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: argo-events-controller
+  namespace: {{ .Values.global.namespace }}
+spec:
+  replicas: {{ .Values.argo.events.controller.replicaCount }}
+  selector:
+    matchLabels:
+      app: argo-events-controller
+  template:
+    metadata:
+      labels:
+        app: argo-events-controller
+    spec:
+      serviceAccountName: argo-events-controller
+      containers:
+      - name: controller
+        image: {{ .Values.argo.events.controller.image.repository }}:{{ .Values.argo.events.controller.image.tag }}
+        imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: argo-events-webhook
+  namespace: {{ .Values.global.namespace }}
+spec:
+  type: NodePort
+  selector:
+    app: argo-events-controller
+  ports:
+    - name: webhook
+      port: 12000
+      nodePort: 31200
+---
+apiVersion: argoproj.io/v1alpha1
+kind: EventBus
+metadata:
+  name: default
+  namespace: {{ .Values.global.namespace }}
+spec:
+  nats:
+    native:
+      replicas: 1
+      resources:
+        limits:
+          cpu: 500m
+          memory: 512Mi
+        requests:
+          cpu: 100m
+          memory: 256Mi
+{{- end }}

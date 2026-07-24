@@ -1,0 +1,30 @@
+# UV 配置文件
+# https://docs.astral.sh/uv/
+
+# 使用国内镜像源
+[[index]]
+url = "https://mirrors.aliyun.com/pypi/simple/"
+default = true
+
+[[index]]
+url = "https://pypi.tuna.tsinghua.edu.cn/simple/"
+
+[[index]]
+url = "https://mirror.nju.edu.cn/pypi/web/simple/"
+
+# 全局配置
+[pip]
+# 禁用系统站点包
+system-site-packages = false
+# 使用离线模式（可选）
+offline = false
+
+# 编译配置
+[compile]
+# 使用字节码编译
+bytecode = true
+
+# 安装配置
+[install]
+# 自动清理缓存
+auto-clean = true

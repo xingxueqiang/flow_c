@@ -1,0 +1,50 @@
+---
+# Source: flow-c/templates/argo-events-sensor.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Sensor
+metadata:
+  name: training-sensor
+  namespace: flow-c
+spec:
+  template:
+    serviceAccountName: argo-events-controller
+  dependencies:
+    - name: webhook-dep
+      eventSourceName: training-webhook
+      eventName: training-trigger
+  triggers:
+    - template:
+        name: workflow-trigger
+        k8s:
+          operation: create
+          source:
+            resource:
+              apiVersion: argoproj.io/v1alpha1
+              kind: Workflow
+              metadata:
+                generateName: training-workflow-
+              spec:
+                entrypoint: main
+                arguments:
+                  parameters:
+                    - name: modelName
+                      valueFrom:
+                        event: payload.modelName
+                    - name: dataPath
+                      valueFrom:
+                        event: payload.dataPath
+                templates:
+                  - name: main
+                    steps:
+                      - - name: train
+                          template: training
+                  - name: training
+                    container:
+                      image: python:3.9
+                      command: [python, -c]
+                      args:
+                        - "print('Training model: {{inputs.parameters.modelName}}'); print('Data path: {{inputs.parameters.dataPath}}')"
+                      resources:
+                        limits:
+                          cpu: "1"
+                          memory: 512Mi
